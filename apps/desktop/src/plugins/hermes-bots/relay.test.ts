@@ -893,6 +893,29 @@ describe('the roster loop pushes the OTHER connections’ agents', () => {
     stopBotRelay()
   })
 
+  it('tells peers which machine each row reaches, without passing its install id around', async () => {
+    // Two Desktops that register one machine publish the same hash, so a gateway shows it once.
+    const calls = respondWith(call =>
+      call.method === 'profiles.list' ? { install_id: 'install-of-' + call.connectionId, profiles: [{ name: 'p' }] } : {}
+    )
+
+    const { startBotRelay, stopBotRelay } = await loadRelay()
+
+    startBotRelay()
+    // The digest settles off the fake clock, so wait for the pushes themselves.
+    await vi.waitFor(() => expect(calls.filter(call => call.method === 'bot_relay.roster.sync')).toHaveLength(2))
+
+    const install = (to: string) =>
+      (calls.find(call => call.method === 'bot_relay.roster.sync' && call.connectionId === to)!.params.agents as any[])[0]
+        .install
+
+    expect(install('a')).toMatch(/^[0-9a-f]{32}$/)
+    expect(install('a')).not.toBe(install('b'))
+    expect(JSON.stringify(calls.filter(call => call.method === 'bot_relay.roster.sync'))).not.toContain('install-of-')
+
+    stopBotRelay()
+  })
+
   it('drops the cached rows of a connection that genuinely disconnected', async () => {
     const calls = respondWith(call =>
       call.method === 'profiles.list' ? { profiles: [{ name: call.connectionId }] } : {}

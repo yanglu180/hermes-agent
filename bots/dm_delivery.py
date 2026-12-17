@@ -227,8 +227,16 @@ def _try_relay_delivery(root: Path, raw_target: str, content: str, me: str, *,
             return None
         if match == "ambiguous":
             want = raw_target.strip().lstrip("@").partition("@")[0].lower()
-            forms = ", ".join(form for r, form in zip(roster, remote_target_forms(roster, local_taken_forms(root)))
-                              if want in _target_aliases(r))
+            named = [((r["connection_id"], r["profile"]), form)
+                     for r, form in zip(roster, remote_target_forms(roster, local_taken_forms(root)))
+                     if want in _target_aliases(r)]
+            if len({key for key, _form in named}) == 1:
+                # Desktops whose registries share a connection name publish the same target for what
+                # may be different machines: no target form tells the rows apart.
+                return _err(f"'{raw_target}' is published by more than one Desktop under the same connection name, "
+                            "possibly for different machines, so it can't be addressed. Ask one of them to rename "
+                            "that connection in Settings → Connections; the roster follows within a minute.")
+            forms = ", ".join(dict.fromkeys(form for _key, form in named))
             return _err(f"'{raw_target}' exists on several connected machines — disambiguate with one of: {forms}.")
         try:
             envelope = enqueue_envelope(root, target=match, message=content, sender_profile=me,
